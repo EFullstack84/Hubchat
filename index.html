@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ZTeckeHub - Universal Chat</title>
+    <style>
+        /* Reset e Base Responsiva */
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        
+        body, html { 
+            width: 100%; 
+            height: 100%; 
+            overflow: hidden; 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f0f2f5;
+        }
+
+        /* Tela de Autenticação Adaptável */
+        #auth-screen {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%;
+            height: 100%;
+            background: #075e54;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+            padding: 20px;
+        }
+
+        .auth-box {
+            background: white;
+            padding: 30px;
+            width: 100%;
+            max-width: 400px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            text-align: center;
+        }
+
+        /* Container do Chat Full Screen */
+        #chat-container { 
+            display: none; 
+            flex-direction: column; 
+            width: 100vw; 
+            height: 100vh; 
+            background: #e5ddd5; 
+        }
+
+        /* Header Adaptável */
+        #header { 
+            background: #075e54; 
+            color: white; 
+            padding: 10px 20px; 
+            height: 60px;
+            display: flex; 
+            justify-content: space-between; 
+            align-items: center;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+
+        /* Área de Mensagens com Background Inteligente */
+        #messages { 
+            flex: 1; 
+            padding: 15px; 
+            overflow-y: auto; 
+            display: flex; 
+            flex-direction: column; 
+            gap: 8px; 
+            background-image: url('https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png');
+            background-size: 400px;
+        }
+
+        /* Bolhas de Mensagem Responsivas */
+        .message { 
+            padding: 8px 12px; 
+            border-radius: 8px; 
+            max-width: 85%; /* Maior em telas pequenas */
+            font-size: 15px; 
+            line-height: 1.4;
+            word-wrap: break-word;
+            box-shadow: 0 1px 1px rgba(0,0,0,0.1);
+        }
+
+        @media (min-width: 768px) {
+            .message { max-width: 60%; } /* Menor em desktops */
+        }
+
+        .sent { align-self: flex-end; background: #dcf8c6; border-top-right-radius: 0; }
+        .received { align-self: flex-start; background: white; border-top-left-radius: 0; }
+        
+        .sender-name { 
+            font-size: 10px; 
+            font-weight: bold; 
+            color: #128c7e; 
+            display: block; 
+            margin-bottom: 2px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Área de Input Fixa na Base */
+        #input-area { 
+            background: #f0f0f0; 
+            padding: 10px 15px; 
+            display: flex; 
+            align-items: center; 
+            gap: 10px;
+            min-height: 65px;
+        }
+
+        input[type="text"], input[type="email"], input[type="password"] { 
+            flex: 1; 
+            border: 1px solid #ddd; 
+            border-radius: 25px; 
+            padding: 12px 18px; 
+            outline: none; 
+            font-size: 16px; /* Evita zoom automático no iOS */
+        }
+
+        .btn-send {
+            background: #075e54;
+            color: white;
+            border: none;
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex-shrink: 0;
+        }
+
+        #logout-btn { 
+            background: rgba(255,255,255,0.1); 
+            border: 1px solid rgba(255,255,255,0.5); 
+            color: white; 
+            padding: 6px 12px; 
+            border-radius: 4px; 
+            font-size: 12px; 
+        }
+    </style>
+</head>
+<body>
+
+<div id="auth-screen">
+    <div class="auth-box">
+        <h2 id="auth-title">ZTeckeHub</h2>
+        <input type="email" id="email" placeholder="E-mail">
+        <input type="password" id="password" placeholder="Senha">
+        <button id="auth-action-btn" style="width:100%; padding:12px; background:#075e54; color:white; border:none; border-radius:25px; margin-top:15px; font-weight:bold; cursor:pointer;">Entrar</button>
+        <p id="toggle-auth" style="margin-top:15px; font-size:13px; color:#128c7e; cursor:pointer;">Criar uma nova conta</p>
+    </div>
+</div>
+
+<div id="chat-container">
+    <div id="header">
+        <span style="font-weight:bold;">Hub Chat</span>
+        <button id="logout-btn">Sair</button>
+    </div>
+    <div id="messages"></div>
+    <div id="input-area">
+        <input type="text" id="user-input" placeholder="Mensagem" autocomplete="off">
+        <button id="send-btn" class="btn-send">➤</button>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getFirestore, collection, addDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+    import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyD9JUEXpOcYClH63b2NsBD7qv4WrcbHChI",
+        authDomain: "zteckehub-dcef7.firebaseapp.com",
+        projectId: "zteckehub-dcef7",
+        storageBucket: "zteckehub-dcef7.firebasestorage.app",
+        messagingSenderId: "560786723220",
+        appId: "1:560786723220:web:f71a5336ac6c2a9c5d7f81"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const auth = getAuth(app);
+    const messagesCol = collection(db, "mensagens");
+
+    const authScreen = document.getElementById('auth-screen');
+    const chatContainer = document.getElementById('chat-container');
+    const userInput = document.getElementById('user-input');
+    const messageBox = document.getElementById('messages');
+
+    let isLogin = true;
+
+    // Alternar Auth
+    document.getElementById('toggle-auth').onclick = () => {
+        isLogin = !isLogin;
+        document.getElementById('auth-title').innerText = isLogin ? "ZTeckeHub Login" : "ZTeckeHub Cadastro";
+        document.getElementById('auth-action-btn').innerText = isLogin ? "Entrar" : "Cadastrar";
+        document.getElementById('toggle-auth').innerText = isLogin ? "Criar uma nova conta" : "Já tenho conta";
+    };
+
+    // Ação Auth
+    document.getElementById('auth-action-btn').onclick = async () => {
+        const email = document.getElementById('email').value;
+        const pass = document.getElementById('password').value;
+        try {
+            if (isLogin) await signInWithEmailAndPassword(auth, email, pass);
+            else await createUserWithEmailAndPassword(auth, email, pass);
+        } catch (e) { alert("Falha: " + e.message); }
+    };
+
+    // Monitor de estado
+    onAuthStateChanged(auth, (user) => {
+        if (user) {
+            authScreen.style.display = "none";
+            chatContainer.style.display = "flex";
+            listenMessages(user);
+        } else {
+            authScreen.style.display = "flex";
+            chatContainer.style.display = "none";
+        }
+    });
+
+    document.getElementById('logout-btn').onclick = () => signOut(auth);
+
+    // Enviar
+    async function sendMessage() {
+        const text = userInput.value.trim();
+        if (text && auth.currentUser) {
+            await addDoc(messagesCol, {
+                text: text,
+                senderEmail: auth.currentUser.email,
+                senderId: auth.currentUser.uid,
+                createdAt: serverTimestamp()
+            });
+            userInput.value = "";
+        }
+    }
+
+    // Ouvir Mensagens
+    function listenMessages(user) {
+        const q = query(messagesCol, orderBy("createdAt", "asc"));
+        onSnapshot(q, (snapshot) => {
+            messageBox.innerHTML = "";
+            snapshot.forEach((doc) => {
+                const data = doc.data();
+                const isMe = data.senderId === user.uid;
+                const div = document.createElement('div');
+                div.className = `message ${isMe ? 'sent' : 'received'}`;
+                div.innerHTML = `<span class="sender-name">${data.senderEmail}</span>${data.text}`;
+                messageBox.appendChild(div);
+            });
+            messageBox.scrollTop = messageBox.scrollHeight;
+        });
+    }
+
+    document.getElementById('send-btn').onclick = sendMessage;
+    userInput.onkeypress = (e) => { if(e.key === 'Enter') sendMessage(); };
+</script>
+
+</body>
+</html>
